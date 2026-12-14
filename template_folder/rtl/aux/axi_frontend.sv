@@ -14,6 +14,9 @@ module axi_frontend #(
     input  logic [DATA_WIDTH-1:0]          i_rd_data,
     output logic [ADDR_REQ_WIDTH-1:0]      o_rd_addr,
 
+    input  logic                           i_bvalid, 
+    input  logic                           i_rvalid,
+
     AXI4opt_iface.slave                    if_axil_zynq
 );
 
@@ -23,28 +26,35 @@ module axi_frontend #(
 
 
 typedef enum logic [1:0] { 
-    S_IDLE      = 2'b00,
+    S_IDLE_WR   = 2'b00,
     S_WAIT_WR   = 2'b01,
-    S_GEN_BRESP = 2'b10,
-    S_GEN_READ  = 2'b11
-} t_state;
+    S_GEN_BRESP = 2'b10
+} t_state_wr;
 
-t_state s_curr;
+typedef enum logic { 
+    S_IDLE_RD   = 1'b0,
+    S_GEN_READ  = 1'b1
+} t_state_rd;
 
-// axi {
-logic [ADDR_WIDTH-1:0] r_awaddr;
-logic [ADDR_WIDTH-1:0] r_araddr;
-logic                  r_arready;
-logic                  r_awready;
-logic [DATA_WIDTH-1:0] w_rdata;
-logic                  r_rvalid;
-logic [1:0]            r_rresp;
-logic                  r_wready;
-logic                  r_bvalid;
-logic [1:0]            r_bresp;
+t_state_wr s_curr_wr;
+t_state_rd s_curr_rd;
+
+// axi wr{
+logic                      r_awready;
+logic                      r_wready;
+logic                      r_bvalid;
+logic [1:0]                r_bresp;
+logic [ADDR_WIDTH-1:0]     r_awaddr;
+logic [ADDR_REQ_WIDTH-1:0] w_wraddr;
+
 // }
 
-logic [ADDR_REQ_WIDTH-1:0] w_wraddr;
+// axi rd {
+logic                      r_arready;
+logic                      r_rvalid;
+logic [1:0]                r_rresp;
+logic [DATA_WIDTH-1:0]     w_rdata;
+logic [ADDR_WIDTH-1:0]     r_araddr;
 logic [ADDR_REQ_WIDTH-1:0] w_rdaddr;
 // }
 
@@ -66,57 +76,76 @@ end
 
 always_ff @(posedge i_clk or negedge i_rst_n) begin
     if (i_rst_n == 1'b0) begin
-        s_curr    <= S_IDLE;
-        r_arready <= 1'b0;
+        s_curr_wr <= S_IDLE_WR;
         r_awready <= 1'b0;
-        r_rvalid  <= 1'b0;
         r_wready  <= 1'b0;
         r_bvalid  <= 1'b0;
     end else begin
-        case(s_curr)
-        S_IDLE : begin
-            r_rvalid  <= 1'b0;
+        case(s_curr_wr)
+        S_IDLE_WR : begin
             r_bvalid  <= 1'b0;
-            r_wready  <= 1'b0;
-            if (if_axil_zynq.if_awvalid == 1'b1) begin
-                s_curr <= S_WAIT_WR;
-                r_awready <= 1'b1;
-                r_arready <= 1'b0;
-            end else if (if_axil_zynq.if_arvalid == 1'b1) begin
-                s_curr <= S_GEN_READ;
+            if ((if_axil_zynq.if_awvalid & r_awready) == 1'b1) begin
+                s_curr_wr <= S_WAIT_WR;
                 r_awready <= 1'b0;
-                r_arready <= 1'b1;
+                r_wready  <= 1'b1;
             end else begin
-                r_awready <= 1'b0;
-                r_arready <= 1'b0;
+                r_awready <= if_axil_zynq.if_awvalid;
+                r_wready  <= 1'b0;
             end
         end
         S_WAIT_WR : begin
-            r_awready <= 1'b0;
+            r_wready  <= 1'b1;
             if (if_axil_zynq.if_wvalid == 1'b1) begin
-                s_curr    <= S_GEN_BRESP;
-                r_wready  <= 1'b1;
+                s_curr_wr <= S_GEN_BRESP;
+                r_bvalid  <= i_bvalid;
+                r_wready  <= 1'b0;
             end
         end 
         S_GEN_BRESP : begin
             r_wready  <= 1'b0;
-            if (if_axil_zynq.if_bready == 1'b1) begin
-                s_curr   <= S_IDLE;
-                r_bvalid <= 1'b1;
+            if ((if_axil_zynq.if_bready & r_bvalid) == 1'b1) begin
+                s_curr_wr <= S_IDLE_WR;
+                r_bvalid  <= 1'b0;
             end else begin
+                r_bvalid <= i_bvalid;
             end
         end 
+        default : s_curr_wr <= S_IDLE_WR;
+        endcase
+    end
+    
+end
+
+always_ff @(posedge i_clk or negedge i_rst_n) begin
+    if (i_rst_n == 1'b0) begin
+        s_curr_rd <= S_IDLE_RD;
+        r_arready <= 1'b0;
+        r_rvalid  <= 1'b0;
+    end else begin
+        case(s_curr_rd)
+        S_IDLE_RD : begin
+            r_rvalid  <= 1'b0;
+            if ((if_axil_zynq.if_arvalid & r_arready) == 1'b1) begin
+                s_curr_rd <= S_GEN_READ;
+                r_arready <= 1'b0;
+            end else begin
+                r_arready <= if_axil_zynq.if_arvalid;
+            end
+        end
         S_GEN_READ : begin
             r_arready <= 1'b0;
-            if (if_axil_zynq.if_rready == 1'b1 ) begin
-                s_curr   <= S_IDLE;
-                r_rvalid <= 1'b1;
+            if ((if_axil_zynq.if_rready & r_rvalid) == 1'b1 ) begin
+                s_curr_rd <= S_IDLE_RD;
+                r_rvalid  <= 1'b0;
+            end else begin
+                r_rvalid  <= i_rvalid;
             end
         end
         endcase
     end
     
 end
+
 
 ////////////////////////////////////////
 //            axi data write

@@ -10,8 +10,7 @@ module reset_sync #(
 //    SIGNALS
 //##################################
 
-logic r_rst;
-logic r_rst_sync [0:2];
+logic [2:0] r_rst_sync;
 
 //##################################
 //    RESET
@@ -23,9 +22,9 @@ generate
         always_ff @(posedge i_clk or posedge i_rst)
         begin
             if (i_rst == 1'b1) begin
-        		r_rst <= 1'b1;
+        		r_rst_sync <= '1;
         	end else begin
-        		r_rst <= 1'b0;
+        		r_rst_sync <= {r_rst_sync[1:0], 1'b0};
         	end
         end
 
@@ -34,25 +33,14 @@ generate
         always_ff @(posedge i_clk or negedge i_rst)
         begin
             if (i_rst == 1'b0) begin
-        		r_rst <= 1'b0;
+        		r_rst_sync <= '0;
         	end else begin
-        		r_rst <= 1'b1;
+        		r_rst_sync <= {r_rst_sync[1:0], 1'b1};
         	end
         end
 
     end  
 endgenerate
-
-//##################################
-//    SYNCHRONIZER
-//##################################
-
-always_ff @(posedge i_clk)
-begin
-    r_rst_sync[0] <= r_rst;
-	r_rst_sync[1] <= r_rst_sync[0];
-	r_rst_sync[2] <= r_rst_sync[1];
-end
 
 //##################################
 //    OUTPUT

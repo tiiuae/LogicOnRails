@@ -176,33 +176,61 @@ class VerilatorController():
     ################################
     def toggle_prefix_between_markers(self, path, start, end, prefix, add):
         """
-        Add or remove `prefix` at the start of each line strictly between lines
-        containing `start` and `end` markers. Marker lines are never altered.
+        Add or remove `prefix` at the start of each line strictly between
+        lines containing `start` and `end` markers.
+        Marker lines are never altered.
         One-pass streaming and atomic replace.
         """
-        import os, tempfile
-        fd, tmp = tempfile.mkstemp(text=True)
-        if os.path.exists(path):
+        import os
+        import tempfile
+        import shutil
+    
+        if not os.path.isfile(path):
+            self.log_msg(f"LOG_ERR: File {path} does not exist", "LOG_ERR")
+            return
+    
+        # Create temporary file in the SAME directory as the original.
+        fd, tmp = tempfile.mkstemp(
+            dir=os.path.dirname(os.path.abspath(path)),
+            prefix=".lint_",
+            suffix=".tmp",
+            text=True
+        )
+    
+        try:
             with os.fdopen(fd, 'w', encoding='utf-8', newline='') as dst, \
                  open(path, 'r', encoding='utf-8', newline='') as src:
+    
                 in_blk = False
+    
                 for line in src:
-                    s = (start in line)
-                    e = (end in line)
+                    s = start in line
+                    e = end in line
+    
                     if s:
                         in_blk = True
+    
                     if in_blk and not (s or e):
                         if add and not line.startswith(prefix):
                             line = prefix + line
                         elif not add and line.startswith(prefix):
                             line = line[len(prefix):]
+    
                     dst.write(line)
+    
                     if e:
                         in_blk = False
-            os.replace(tmp, path)    
-        else:
-            self.log_msg(f"LOG_ERR: File {path} does not exist", "LOG_ERR")
-
+    
+            # Preserve original file permissions.
+            shutil.copymode(path, tmp)
+    
+            # Atomic replacement within the same filesystem.
+            os.replace(tmp, path)
+    
+        finally:
+            # Remove temporary file if an exception occurred.
+            if os.path.exists(tmp):
+                os.unlink(tmp)
     
     def lint_off(self, file_name,
                  start_string="// framework lint_off",

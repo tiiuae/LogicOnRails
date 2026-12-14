@@ -168,6 +168,7 @@ class ProjectParser:
             'quartus_config': f'{args.constraints}/{args.module_name}.altera_cnfg',
             'quartus_stp': f'{args.constraints}/{args.module_name}.stp',
             'vivado_xdc': f'{args.constraints}/{args.module_name}.xdc',
+            'vivado_impl_xdc': f'{args.constraints}/{args.module_name}_impl.xdc',
             'libero_iopdc': f'{args.constraints}/{args.module_name}_io.pdc',
             'libero_fppdc': f'{args.constraints}/{args.module_name}_fp.pdc',
             'quartus_part': f'{args.constraints}/{args.module_name}.partition',

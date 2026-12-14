@@ -80,6 +80,7 @@ class  VivadoController():
         self.path.f = os.getenv('vivado_script_name')
         self.path.rprt = os.getenv('reports_path')
         self.path.xdc = os.getenv('vivado_xdc')
+        self.path.impl_xdc = os.getenv('vivado_impl_xdc')
         self.path.sdc = os.getenv('source_sdc')
         self.path.pin = os.getenv('source_pins')
         self.path.rpt_time = f"{self.path.rprt}/{self.cnfg.module_name}.time.rpt"
@@ -180,6 +181,9 @@ class  VivadoController():
             f.write("\n\n#Load Board \n")
             f.write(f'set curr_prj [current_project]\n')
             f.write(f'set_property -name "board_part" -value "{self.xlnx.board}" -objects $curr_prj\n')
+        f.write("\n\n#Downgrading Warnings\n")
+        f.write(f"set_msg_config -severity WARNING -id {{[Synth 8-7080]}} -string {{Parallel synthesis criteria is not met}} -new_severity INFO\n")
+        f.write(f"set_msg_config -severity WARNING -id {{[Vivado 12-7122]}} -string {{{{No reference checkpoint was found}} {{the standard flow will be run instead}}}} -new_severity INFO\n")
 
     ###############################
     ##      EXT
@@ -268,7 +272,7 @@ class  VivadoController():
                         f.write(f"update_compile_order -fileset sources_1\n")       
                     elif each_ip.endswith(".xci"):
                         f.write(f'import_ip {each_ip}\n')
-                        f.write(f'generate_target all [ get_files {os.path.basename(each_ip).replace(".xci","")} ]\n')
+                        f.write(f'generate_target all [ get_ips {os.path.basename(each_ip).replace(".xci","")} ]\n')
 
     ###############################
     ##      TB
@@ -328,8 +332,15 @@ class  VivadoController():
             x.close()
         self.cmd.tb = " ".join(self.manifests["tb"])
         f.write(f"\n\n#XDC files\n")
-        f.write(f"read_xdc {self.path.xdc}\n")
-
+        f.write(f"add_files -fileset constrs_1 {self.path.xdc}\n")
+        if os.path.exists(self.path.impl_xdc):
+            f.write(f"add_files -fileset constrs_1 {self.path.impl_xdc}\n")
+            f.write(f"set f [get_files {self.path.impl_xdc}]\n")
+            f.write(f"set_property USED_IN_SYNTHESIS false $f\n")
+            f.write(f"set_property USED_IN_IMPLEMENTATION true $f\n")
+            f.write(f"set_property PROCESSING_ORDER LATE $f\n")
+        else: 
+            self.log_msg(f"LOG_WRN: no physical xdc constraints", "LOG_WRN")        
 
     ######################################################################################
     ##      SIM

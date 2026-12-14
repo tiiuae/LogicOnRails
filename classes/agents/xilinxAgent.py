@@ -38,14 +38,6 @@ class XilinxAgent():
         self.staLogFile      = f""
         self.bitLogFile      = f""
 
-        #TO BE DELETED
-        #self.create = "create.tcl"
-        #self.synth = "synth.tcl"
-        #self.implementation = "implementation.tcl"
-        #self.bitstream = "bitstream.tcl"
-        #self.sta = "sta.tcl"
-        #self.simfile = "sim.sh"
-
 
     def runCreate(self):
         self.vivadoCtrl.createPrj()
